@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ctfd
+  namespace: ctfd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ctfd
+  template:
+    metadata:
+      labels:
+        app: ctfd
+    spec:
+      # Alleen nodig als je image private is:
+      # imagePullSecrets:
+      #   - name: ghcr-secret
+      containers:
+        - name: ctfd
+          image: ctfd/ctfd:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ctfd-secrets
+                  key: SECRET_KEY
+            - name: DATABASE_URL
+              value: mysql+pymysql://ctfd:ctfd@db/ctfd
+            - name: REDIS_URL
+              value: redis://cache:6379
+            - name: WORKERS
+              value: "1"
+            - name: REVERSE_PROXY
+              value: "true"
+            - name: UPLOAD_FOLDER
+              value: /var/uploads
+            - name: LOG_FOLDER
+              value: /var/log/CTFd
+            - name: ACCESS_LOG
+              value: "-"
+            - name: ERROR_LOG
+              value: "-"
+          volumeMounts:
+            - name: ctfd-uploads
+              mountPath: /var/uploads
+            - name: ctfd-logs
+              mountPath: /var/log/CTFd
+      volumes:
+        - name: ctfd-uploads
+          persistentVolumeClaim:
+            claimName: ctfd-uploads
+        - name: ctfd-logs
+          persistentVolumeClaim:
+            claimName: ctfd-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ctfd
+  namespace: ctfd
+spec:
+  type: NodePort
+  selector:
+    app: ctfd
+  ports:
+    - port: 8000
+      targetPort: 8000
+      nodePort: 30080
